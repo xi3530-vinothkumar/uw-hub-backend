@@ -1,0 +1,37 @@
+spring:
+  application:
+    name: uw-copilot-orchestrator
+  datasource:
+    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:uwcopilot}
+    username: ${POSTGRES_USER:uw}
+    password: ${POSTGRES_PASSWORD:uwpass}
+  jpa:
+    hibernate:
+      # 'none' for now; ticket A4 introduces Flyway migrations, then set to 'validate'.
+      ddl-auto: none
+    open-in-view: false
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:uw}
+    password: ${RABBITMQ_PASSWORD:uwpass}
+    listener:
+      simple:
+        prefetch: 1          # mirror the worker; results are processed one at a time
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always   # actuator surfaces db + rabbit health indicators
+
+# Application config (extend as tickets land).
+uw:
+  ai-worker:
+    health-url: ${AI_WORKER_HEALTH_URL:http://localhost:8001/health}
+  enrichment:
+    nominatim-user-agent: "uw-copilot/0.1 (capstone; contact: team@example.com)"
+    timeout-ms: 5000
