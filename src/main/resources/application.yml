@@ -7,9 +7,11 @@ spring:
     password: ${POSTGRES_PASSWORD:uwpass}
   jpa:
     hibernate:
-      # 'none' for now; ticket A4 introduces Flyway migrations, then set to 'validate'.
-      ddl-auto: none
+      ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
