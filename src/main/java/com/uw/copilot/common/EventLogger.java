@@ -16,11 +16,34 @@ import java.util.UUID;
  * or fail the pipeline (CLAUDE.md invariant #6).
  *
  * All exceptions are caught and logged at WARN level only.
+ *
+ * Event type constants here are the canonical set for the pipeline (HLD §17).
+ * Pass them as the {@code eventType} argument to {@link #log}.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class EventLogger {
+
+    // ── Event type constants (HLD §17) ────────────────────────────────────────
+    public static final String SUBMISSION_CREATED         = "SUBMISSION_CREATED";
+    public static final String EXTRACTION_PUBLISHED       = "EXTRACTION_PUBLISHED";
+    public static final String EXTRACTION_COMPLETED       = "EXTRACTION_COMPLETED";
+    public static final String REVIEW_SKIPPED             = "REVIEW_SKIPPED";
+    public static final String VISION_PUBLISHED           = "VISION_PUBLISHED";
+    public static final String VISION_COMPLETED           = "VISION_COMPLETED";
+    public static final String ENRICHMENT_COMPLETED       = "ENRICHMENT_COMPLETED";
+    public static final String SCORING_COMPLETED          = "SCORING_COMPLETED";
+    public static final String GATE_TRIGGERED             = "GATE_TRIGGERED";
+    public static final String NARRATIVE_PUBLISHED        = "NARRATIVE_PUBLISHED";
+    public static final String NARRATIVE_COMPLETED        = "NARRATIVE_COMPLETED";
+    public static final String NARRATIVE_FALLBACK         = "NARRATIVE_FALLBACK";
+    public static final String DECISION_APPROVED          = "DECISION_APPROVED";
+    public static final String FIELD_OVERRIDDEN_BY_USER   = "FIELD_OVERRIDDEN_BY_USER";
+    public static final String WATCHDOG_REPUBLISHED       = "WATCHDOG_REPUBLISHED";
+    public static final String FAILED_AI                  = "FAILED_AI";
+    public static final String FAILED_ENRICHMENT          = "FAILED_ENRICHMENT";
+    public static final String FAILED_SCORING             = "FAILED_SCORING";
 
     private final EventLogRepository eventLogRepository;
     private final SubmissionRepository submissionRepository;

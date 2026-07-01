@@ -35,6 +35,15 @@ public class Submission {
     @Column(name = "last_activity_at", nullable = false)
     private OffsetDateTime lastActivityAt;
 
+    /**
+     * Express-path flag: when true the orchestration service skips the human
+     * COPE review step (REVIEW_SKIPPED) and proceeds automatically.
+     * Set by POST /submissions/{id}/evaluate. Never auto-approves the decision.
+     */
+    @Column(name = "express_path", nullable = false)
+    @Builder.Default
+    private boolean expressPath = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

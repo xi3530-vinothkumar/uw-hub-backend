@@ -1,18 +1,23 @@
 package com.uw.copilot.orchestration;
 
 import com.uw.copilot.messaging.ResultMessage;
+import com.uw.copilot.submission.Submission;
 
 import java.util.UUID;
 
 /**
- * Orchestration state machine — advances submission status based on AI results.
- * Implemented in Epic F (ticket F1+). This interface is declared here in B2 so
- * that ResultListener and DlqListener can depend on it without a circular compile
- * problem.
+ * Orchestration state machine — advances submission status based on AI results
+ * and external triggers.
  *
- * All implementations must be @Service and may use @Transactional internally.
+ * Implemented by {@link OrchestrationServiceImpl} (Epic F1–F4).
+ * The interface is declared separately so ResultListener, DlqListener, and the
+ * API controllers can depend on it without a circular compile dependency.
+ *
+ * All implementations must be {@code @Service} and use {@code @Transactional} internally.
  */
 public interface OrchestrationService {
+
+    // ── Inbound result handlers ───────────────────────────────────────────────
 
     /**
      * Called by ResultListener after a result message is persisted.
@@ -27,4 +32,34 @@ public interface OrchestrationService {
      * (See CLAUDE.md invariant #4 and docs/HLD.md §8.)
      */
     void applyNarrativeFallback(UUID submissionId, UUID taskId);
+
+    // ── API trigger methods ───────────────────────────────────────────────────
+
+    /**
+     * Stepwise: publish an EXTRACT task and advance the submission to PROCESSING.
+     * Called by POST /submissions/{id}/extract.
+     *
+     * @throws IllegalStateException if the submission is not in DRAFT status.
+     */
+    void startExtraction(UUID submissionId);
+
+    /**
+     * Express path: start extraction with expressPath=true so the pipeline
+     * auto-skips COPE review (logs REVIEW_SKIPPED) and continues to vision/enrich.
+     * Called by POST /submissions/{id}/evaluate.
+     * The decision is still AI_PROPOSED; sign-off is still required for export.
+     *
+     * @throws IllegalStateException if the submission is not in DRAFT status.
+     */
+    void evaluateExpress(UUID submissionId);
+
+    // ── Watchdog republish ────────────────────────────────────────────────────
+
+    /**
+     * Called by the Watchdog for stale in-flight submissions.
+     * Re-publishes the pending task appropriate to the current status.
+     * Idempotent: extra publishes are safe because ResultListener guards via
+     * task_results idempotency.
+     */
+    void republishPendingTask(Submission sub);
 }
