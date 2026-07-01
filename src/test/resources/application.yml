@@ -26,3 +26,35 @@ management:
 uw:
   ai-worker:
     health-url: http://localhost:8001/health
+  enrichment:
+    nominatim-user-agent: "uw-copilot/test"
+
+resilience4j:
+  circuitbreaker:
+    instances:
+      nominatim:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+      fema:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+      usgs:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+  timelimiter:
+    instances:
+      nominatim:
+        timeoutDuration: 5s
+      fema:
+        timeoutDuration: 5s
+      usgs:
+        timeoutDuration: 5s
+  ratelimiter:
+    instances:
+      nominatim:
+        limitForPeriod: 1
+        limitRefreshPeriod: 1s
+        timeoutDuration: 2s

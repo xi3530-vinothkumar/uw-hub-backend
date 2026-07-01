@@ -37,3 +37,40 @@ uw:
   enrichment:
     nominatim-user-agent: "uw-copilot/0.1 (capstone; contact: team@example.com)"
     timeout-ms: 5000
+
+# Resilience4J — circuit breakers, time-limiters, and rate-limiters for external peril APIs.
+resilience4j:
+  circuitbreaker:
+    instances:
+      nominatim:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+      fema:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+      usgs:
+        slidingWindowSize: 3
+        failureRateThreshold: 67
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+  timelimiter:
+    instances:
+      nominatim:
+        timeoutDuration: 5s
+      fema:
+        timeoutDuration: 5s
+      usgs:
+        timeoutDuration: 5s
+  ratelimiter:
+    instances:
+      nominatim:
+        limitForPeriod: 1
+        limitRefreshPeriod: 1s
+        timeoutDuration: 2s
