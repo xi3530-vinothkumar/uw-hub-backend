@@ -1,0 +1,26 @@
+# Test-scope application configuration.
+# Overrides the main application.yml so that @SpringBootTest and @WebMvcTest
+# slices do not attempt real Postgres or RabbitMQ connections.
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  rabbitmq:
+    host: localhost
+    port: 5672
+    username: guest
+    password: guest
+
+uw:
+  ai-worker:
+    health-url: http://localhost:8001/health
+  enrichment:
+    nominatim-user-agent: "uw-copilot/test"
+    timeout-ms: 5000
