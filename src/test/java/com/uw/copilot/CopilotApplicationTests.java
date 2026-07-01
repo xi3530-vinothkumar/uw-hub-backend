@@ -1,27 +1,34 @@
 package com.uw.copilot;
 
 import com.uw.copilot.api.WorkerHealthClient;
+import com.uw.copilot.orchestration.OrchestrationService;
+import com.uw.copilot.submission.SubmissionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.AmqpAdmin;
+import org.springframework.amqp.rabbit.connection.ConnectionFactory;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-
-import javax.sql.DataSource;
 
 /**
  * Spring application context smoke test (ticket A2).
  *
  * @MockBean stubs prevent the context from attempting real connections to
- * Postgres, RabbitMQ, or the Python AI worker during CI / local unit runs.
+ * RabbitMQ or the Python AI worker during CI / local unit runs.
+ * @AutoConfigureTestDatabase replaces the DataSource with H2 in-memory so JPA
+ * repositories initialize correctly without a real Postgres instance.
+ * OrchestrationService and SubmissionService are interfaces implemented in
+ * later epics (F/G); mock them here so the context wires up cleanly.
  */
 @SpringBootTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
 class CopilotApplicationTests {
 
-    @MockBean DataSource dataSource;
     @MockBean ConnectionFactory connectionFactory;
     @MockBean AmqpAdmin amqpAdmin;
     @MockBean WorkerHealthClient workerHealthClient;
+    @MockBean OrchestrationService orchestrationService;
+    @MockBean SubmissionService submissionService;
 
     @Test
     void contextLoads() {
