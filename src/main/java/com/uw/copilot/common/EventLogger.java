@@ -38,8 +38,9 @@ public class EventLogger {
     public static final String NARRATIVE_PUBLISHED        = "NARRATIVE_PUBLISHED";
     public static final String NARRATIVE_COMPLETED        = "NARRATIVE_COMPLETED";
     public static final String NARRATIVE_FALLBACK         = "NARRATIVE_FALLBACK";
-    public static final String DECISION_APPROVED          = "DECISION_APPROVED";
-    public static final String FIELD_OVERRIDDEN_BY_USER   = "FIELD_OVERRIDDEN_BY_USER";
+    public static final String DECISION_APPROVED                = "DECISION_APPROVED";
+    public static final String DECISION_SUPERSEDED_BY_OVERRIDE = "DECISION_SUPERSEDED_BY_OVERRIDE";
+    public static final String FIELD_OVERRIDDEN_BY_USER        = "FIELD_OVERRIDDEN_BY_USER";
     public static final String WATCHDOG_REPUBLISHED       = "WATCHDOG_REPUBLISHED";
     public static final String FAILED_AI                  = "FAILED_AI";
     public static final String FAILED_ENRICHMENT          = "FAILED_ENRICHMENT";
