@@ -16,4 +16,4 @@ public record ScoringResult(
         int score,
         String recommendation,
         List<AuditEntryDTO> auditEntries,
-        List<String> exposureFlags) {}
+        List<ExposureFlag> exposureFlags) {}

@@ -348,7 +348,7 @@ class RulesEngineTest {
         ScoringResult result = engine.evaluate(profile, Map.of(), List.of(), null);
 
         assertThat(result.exposureFlags())
-                .anyMatch(flag -> flag.toLowerCase().contains("hazardous"));
+                .anyMatch(flag -> flag.message().toLowerCase().contains("hazardous"));
         // The flag is informational; the band is determined by the score alone (no gate)
         // Score: 20+15+5+5+20+0+0 = 65 → Refer (by score, no gate needed)
         assertThat(result.score()).isEqualTo(65);

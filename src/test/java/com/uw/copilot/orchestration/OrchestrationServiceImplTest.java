@@ -742,7 +742,7 @@ class OrchestrationServiceImplTest {
         when(rulesEngine.evaluate(any(), any(), any(), any()))
                 .thenReturn(new ScoringResult(74, "Decline",
                         List.of(new AuditEntryDTO("Gate: severe peril", "[gate]", "score >= 80")),
-                        List.of("Severe hurricane exposure")));
+                        List.of(new com.uw.copilot.scoring.ExposureFlag("SEVERE_HURRICANE", "warning", "Severe hurricane exposure"))));
 
         svc.runScoring(sub.getId());
 

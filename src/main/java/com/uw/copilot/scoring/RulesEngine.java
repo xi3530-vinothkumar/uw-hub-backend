@@ -54,7 +54,7 @@ public class RulesEngine {
         }
 
         List<AuditEntryDTO> audit = new ArrayList<>();
-        List<String> flags = new ArrayList<>();
+        List<ExposureFlag> flags = new ArrayList<>();
         int score = ScoringConstants.BASELINE;
 
         // ── (a) Construction class ───────────────────────────────────────────
@@ -91,7 +91,10 @@ public class RulesEngine {
 
         boolean isHazardous = (occupancyPoints == ScoringConstants.OCCUPANCY_HAZARDOUS);
         if (isHazardous && (photos == null || photos.isEmpty())) {
-            flags.add("Hazardous occupancy (" + occupancy + ") with no photo — manual inspection recommended");
+            flags.add(new ExposureFlag(
+                    "NO_PHOTO_HAZARDOUS_OCCUPANCY",
+                    "warning",
+                    "Hazardous occupancy (" + occupancy + ") with no photo — manual inspection recommended"));
         }
         audit.add(new AuditEntryDTO(
                 "Occupancy hazard tier",
