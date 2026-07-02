@@ -2,7 +2,12 @@ spring:
   application:
     name: uw-copilot-orchestrator
   datasource:
-    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:uwcopilot}
+    # stringtype=unspecified lets the Postgres JDBC driver send String parameters
+    # as an untyped literal, so a Java String bound to a jsonb column (event_logs.detail,
+    # decisions.exposure_flags) is accepted without an explicit ::jsonb cast. Without it
+    # Postgres rejects the bind with "column is of type jsonb but expression is of type
+    # character varying". H2 (used by the unit-test slices) is already lenient here.
+    url: jdbc:postgresql://localhost:5432/${POSTGRES_DB:uwcopilot}?stringtype=unspecified
     username: ${POSTGRES_USER:uw}
     password: ${POSTGRES_PASSWORD:uwpass}
   jpa:
@@ -35,7 +40,7 @@ uw:
   ai-worker:
     health-url: ${AI_WORKER_HEALTH_URL:http://localhost:8001/health}
   enrichment:
-    nominatim-user-agent: "uw-copilot/0.1 (capstone; contact: team@example.com)"
+    nominatim-user-agent: "uw-copilot/0.1 (capstone; contact: vinoth.kumar@xebia.com)"
     timeout-ms: 5000
 
 # Resilience4J — circuit breakers, time-limiters, and rate-limiters for external peril APIs.

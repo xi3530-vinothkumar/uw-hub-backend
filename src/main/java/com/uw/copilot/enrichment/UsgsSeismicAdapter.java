@@ -31,8 +31,9 @@ import java.util.Map;
 @Component
 public class UsgsSeismicAdapter implements PerilSource {
 
+    // Original URL double-redirects (https→http→https); use final destination directly.
     private static final String USGS_URL =
-            "https://earthquake.usgs.gov/ws/designmaps/asce7-22.json";
+            "https://earthquake.usgs.gov/ws/building-codes/asce7-22/calculate";
 
     private static final String SOURCE_NAME = "USGS ASCE7";
 
