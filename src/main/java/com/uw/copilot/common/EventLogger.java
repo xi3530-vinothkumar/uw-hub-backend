@@ -30,6 +30,8 @@ public class EventLogger {
     public static final String EXTRACTION_PUBLISHED       = "EXTRACTION_PUBLISHED";
     public static final String EXTRACTION_COMPLETED       = "EXTRACTION_COMPLETED";
     public static final String REVIEW_SKIPPED             = "REVIEW_SKIPPED";
+    public static final String REVIEW_COMPLETED           = "REVIEW_COMPLETED";
+    public static final String RESULT_RECEIVED            = "RESULT_RECEIVED";
     public static final String VISION_PUBLISHED           = "VISION_PUBLISHED";
     public static final String VISION_COMPLETED           = "VISION_COMPLETED";
     public static final String ENRICHMENT_COMPLETED       = "ENRICHMENT_COMPLETED";

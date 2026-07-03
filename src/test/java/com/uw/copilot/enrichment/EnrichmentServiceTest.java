@@ -5,6 +5,8 @@ import com.uw.copilot.submission.SubmissionRepository;
 import com.uw.copilot.submission.SubmissionStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +27,8 @@ import static org.mockito.Mockito.*;
  *   <li>The submission is advanced to ENRICHED after all rows are saved.</li>
  *   <li>A per-source exception is caught and replaced with an "unavailable" row.</li>
  *   <li>Null GeoPoint (geocoding failure) is passed through without crashing.</li>
+ *   <li>A run against a non-enrichable status is skipped (returns false, writes nothing).</li>
+ *   <li>Previous exposure rows are deleted before the new batch is saved.</li>
  * </ul>
  */
 class EnrichmentServiceTest {
@@ -51,20 +55,29 @@ class EnrichmentServiceTest {
         source1        = mock(PerilSource.class, "source1");
         source2        = mock(PerilSource.class, "source2");
 
+        @SuppressWarnings("unchecked")
+        ObjectProvider<EnrichmentService> self = mock(ObjectProvider.class);
+
         service = new EnrichmentService(
                 List.of(source1, source2),
                 geocoder,
                 repo,
                 submissionRepo,
-                syncExecutor);
+                syncExecutor,
+                self);
+
+        // The self-provider resolves to the service under test (no Spring proxy here,
+        // so @Transactional semantics are not exercised — only the logic).
+        when(self.getObject()).thenReturn(service);
 
         submissionId = UUID.randomUUID();
         submission = Submission.builder()
                 .id(submissionId)
                 .rawText("dummy")
+                .status(SubmissionStatus.REVIEWED)
                 .build();
 
-        when(submissionRepo.findById(submissionId)).thenReturn(Optional.of(submission));
+        when(submissionRepo.findWithLockById(submissionId)).thenReturn(Optional.of(submission));
         when(source1.sourceName()).thenReturn("source1");
         when(source2.sourceName()).thenReturn("source2");
         when(submissionRepo.save(any())).thenReturn(submission);
@@ -89,8 +102,8 @@ class EnrichmentServiceTest {
         when(source2.lookup(anyString(), eq(point), anyString()))
                 .thenReturn(List.of(exposure2));
 
-        CompletableFuture<Void> future = service.enrich(submissionId, "123 Main St, NY", "office");
-        future.join();
+        CompletableFuture<Boolean> future = service.enrich(submissionId, "123 Main St, NY", "office");
+        assertTrue(future.join());
 
         // Both sources invoked
         verify(source1).lookup(eq("123 Main St, NY"), eq(point), eq("office"));
@@ -154,7 +167,7 @@ class EnrichmentServiceTest {
         verify(source1).lookup(anyString(), any(), anyString());
         verify(source2).lookup(anyString(), any(), anyString());
 
-        // Three rows expected: 1 fallback from source1 + 1 good from source2
+        // Two rows expected: 1 fallback from source1 + 1 good from source2
         verify(repo).saveAll(argThat(rows -> {
             @SuppressWarnings("unchecked")
             List<PerilExposure> list = (List<PerilExposure>) rows;
@@ -172,9 +185,9 @@ class EnrichmentServiceTest {
 
     @Test
     void enrich_submissionNotFound_futureFails() {
-        when(submissionRepo.findById(submissionId)).thenReturn(Optional.empty());
+        when(submissionRepo.findWithLockById(submissionId)).thenReturn(Optional.empty());
 
-        CompletableFuture<Void> future = service.enrich(submissionId, "some address", "retail");
+        CompletableFuture<Boolean> future = service.enrich(submissionId, "some address", "retail");
 
         assertThrows(Exception.class, future::join);
     }
@@ -197,5 +210,54 @@ class EnrichmentServiceTest {
 
         verify(source1).lookup(anyString(), isNull(), anyString());
         assertEquals(SubmissionStatus.ENRICHED, submission.getStatus());
+    }
+
+    // -------------------------------------------------------------------------
+    // Idempotency — duplicate trigger is skipped
+    // -------------------------------------------------------------------------
+
+    @Test
+    void enrich_alreadyEnriched_skipsAndReturnsFalse() {
+        submission.setStatus(SubmissionStatus.ENRICHED);
+
+        assertFalse(service.enrich(submissionId, "123 Main St, NY", "office").join());
+
+        // Nothing written, no sources called, status untouched
+        verify(repo, never()).deleteBySubmissionId(any());
+        verify(repo, never()).saveAll(any());
+        verify(source1, never()).lookup(anyString(), any(), anyString());
+        verify(submissionRepo, never()).save(any());
+        assertEquals(SubmissionStatus.ENRICHED, submission.getStatus());
+    }
+
+    @Test
+    void enrich_fromProcessingStatus_isAllowed() {
+        // Post-vision join barrier triggers enrichment while status is PROCESSING
+        submission.setStatus(SubmissionStatus.PROCESSING);
+        when(geocoder.geocode(anyString())).thenReturn(Optional.empty());
+        when(source1.lookup(anyString(), isNull(), anyString())).thenReturn(List.of());
+        when(source2.lookup(anyString(), isNull(), anyString())).thenReturn(List.of());
+
+        assertTrue(service.enrich(submissionId, "some address", "office").join());
+        assertEquals(SubmissionStatus.ENRICHED, submission.getStatus());
+    }
+
+    // -------------------------------------------------------------------------
+    // Re-run replaces previous rows (delete-before-insert)
+    // -------------------------------------------------------------------------
+
+    @Test
+    void enrich_deletesPreviousRowsBeforeSaving() {
+        when(geocoder.geocode(anyString())).thenReturn(Optional.empty());
+        PerilExposure e = PerilExposure.builder()
+                .peril("flood").severity("low").score(20).source("FEMA NFHL").build();
+        when(source1.lookup(anyString(), isNull(), anyString())).thenReturn(List.of(e));
+        when(source2.lookup(anyString(), isNull(), anyString())).thenReturn(List.of());
+
+        service.enrich(submissionId, "123 Main St, NY", "office").join();
+
+        InOrder inOrder = inOrder(repo);
+        inOrder.verify(repo).deleteBySubmissionId(submissionId);
+        inOrder.verify(repo).saveAll(any());
     }
 }

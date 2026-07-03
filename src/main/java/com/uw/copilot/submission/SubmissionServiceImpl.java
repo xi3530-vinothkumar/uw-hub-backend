@@ -1,9 +1,11 @@
 package com.uw.copilot.submission;
 
 import com.uw.copilot.api.dto.*;
+import org.springframework.data.domain.Sort;
 import com.uw.copilot.common.EventLog;
 import com.uw.copilot.common.EventLogRepository;
 import com.uw.copilot.common.EventLogger;
+import com.uw.copilot.enrichment.PerilExposureRepository;
 import com.uw.copilot.orchestration.OrchestrationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -37,6 +39,9 @@ public class SubmissionServiceImpl implements SubmissionService {
     private final AuditEntryRepository     auditEntryRepo;
     private final EventLogRepository       eventLogRepo;
     private final EventLogger              eventLogger;
+    private final PerilExposureRepository  perilExposureRepo;
+    private final PhotoRepository          photoRepo;
+    private final PhotoFindingRepository   photoFindingRepo;
 
     /**
      * Lazy to prevent circular dependency: OrchestrationServiceImpl injects
@@ -87,7 +92,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         Submission sub = findOrThrow(submissionId);
         // Enrichment is triggered from REVIEWED state in the normal pipeline,
         // but the stepwise API allows kicking it off explicitly once REVIEWED.
-        orchestrationService.republishPendingTask(sub);
+        orchestrationService.republishPendingTask(sub, "stepwise");
     }
 
     @Override
@@ -96,7 +101,7 @@ public class SubmissionServiceImpl implements SubmissionService {
         // The scoring step is normally triggered automatically after enrichment.
         // Surfacing it explicitly via the API is supported via republishPendingTask.
         Submission sub = findOrThrow(submissionId);
-        orchestrationService.republishPendingTask(sub);
+        orchestrationService.republishPendingTask(sub, "stepwise");
     }
 
     // =========================================================================
@@ -132,7 +137,19 @@ public class SubmissionServiceImpl implements SubmissionService {
                 .map(EventLogDTO::from)
                 .collect(Collectors.toList());
 
-        return SubmissionResponse.from(sub, copeProfile, currentDecision, events);
+        List<PerilExposureDTO> perils = perilExposureRepo
+                .findBySubmissionId(submissionId)
+                .stream()
+                .map(PerilExposureDTO::from)
+                .collect(Collectors.toList());
+
+        List<PhotoResultDTO> photos = photoRepo
+                .findBySubmissionId(submissionId)
+                .stream()
+                .map(p -> PhotoResultDTO.from(p, photoFindingRepo.findByPhotoId(p.getId())))
+                .collect(Collectors.toList());
+
+        return SubmissionResponse.withEnrichment(sub, copeProfile, currentDecision, events, perils, photos);
     }
 
     @Override
@@ -140,6 +157,21 @@ public class SubmissionServiceImpl implements SubmissionService {
     public List<EventLog> getEvents(UUID submissionId) {
         requireExists(submissionId);
         return eventLogRepo.findBySubmissionIdOrderByCreatedAtAsc(submissionId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SubmissionSummaryDTO> listAll() {
+        List<Submission> submissions = submissionRepo.findAll(
+                Sort.by(Sort.Direction.DESC, "createdAt"));
+        return submissions.stream()
+                .map(sub -> {
+                    Decision current = decisionRepo
+                            .findBySubmissionIdAndIsCurrentTrue(sub.getId())
+                            .orElse(null);
+                    return SubmissionSummaryDTO.from(sub, current);
+                })
+                .collect(Collectors.toList());
     }
 
     // =========================================================================

@@ -5,6 +5,7 @@ import com.uw.copilot.submission.SubmissionRepository;
 import com.uw.copilot.submission.SubmissionStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,13 @@ public class EnrichmentService {
     private final PerilExposureRepository perilExposureRepository;
     private final SubmissionRepository submissionRepository;
     private final Executor enrichmentExecutor;
+    // Self-reference through the Spring proxy so doEnrich() runs with a real transaction
+    // (a plain this.doEnrich() call would bypass @Transactional).
+    private final ObjectProvider<EnrichmentService> self;
+
+    /** Statuses from which an enrichment run may legitimately start. */
+    private static final java.util.Set<SubmissionStatus> ENRICHABLE_STATUSES =
+            java.util.Set.of(SubmissionStatus.REVIEWED, SubmissionStatus.PROCESSING);
 
     /**
      * Runs the full enrichment pipeline asynchronously on the {@code enrichmentExecutor}.
@@ -54,11 +62,13 @@ public class EnrichmentService {
      * @param submissionId the submission to enrich
      * @param address      free-text property address (from COPE profile)
      * @param occupancy    occupancy description (from COPE profile)
-     * @return a future that completes normally when enrichment is done, or exceptionally
-     *         on a fatal persistence error
+     * @return a future resolving to {@code true} when enrichment was performed, or
+     *         {@code false} when it was skipped (already enriched / concurrent run won);
+     *         completes exceptionally on a fatal persistence error
      */
-    public CompletableFuture<Void> enrich(UUID submissionId, String address, String occupancy) {
-        return CompletableFuture.runAsync(() -> doEnrich(submissionId, address, occupancy),
+    public CompletableFuture<Boolean> enrich(UUID submissionId, String address, String occupancy) {
+        return CompletableFuture.supplyAsync(
+                () -> self.getObject().doEnrich(submissionId, address, occupancy),
                 enrichmentExecutor);
     }
 
@@ -67,12 +77,25 @@ public class EnrichmentService {
     // -------------------------------------------------------------------------
 
     @Transactional
-    protected void doEnrich(UUID submissionId, String address, String occupancy) {
-        log.info("Starting enrichment for submission {} address='{}'", submissionId, address);
-
-        Submission submission = submissionRepository.findById(submissionId)
+    public boolean doEnrich(UUID submissionId, String address, String occupancy) {
+        // Claim the submission row (SELECT … FOR UPDATE). A concurrent enrichment run
+        // blocks here until the first one commits ENRICHED, then sees the status and
+        // skips — preventing duplicate exposure rows and duplicate re-scoring.
+        Submission submission = submissionRepository.findWithLockById(submissionId)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Submission not found for enrichment: " + submissionId));
+
+        if (!ENRICHABLE_STATUSES.contains(submission.getStatus())) {
+            log.info("Enrichment skipped for submission {} — status {} is not enrichable",
+                    submissionId, submission.getStatus());
+            return false;
+        }
+
+        log.info("Starting enrichment for submission {} address='{}'", submissionId, address);
+
+        // Replace any rows from a previous (crashed/stale) run so a watchdog
+        // republish never duplicates exposures.
+        perilExposureRepository.deleteBySubmissionId(submissionId);
 
         // 1. Geocode — may return empty; adapters must tolerate null GeoPoint
         Optional<GeoPoint> maybePoint = Optional.empty();
@@ -130,5 +153,6 @@ public class EnrichmentService {
         submission.setStatus(SubmissionStatus.ENRICHED);
         submissionRepository.save(submission);
         log.info("Submission {} advanced to ENRICHED", submissionId);
+        return true;
     }
 }

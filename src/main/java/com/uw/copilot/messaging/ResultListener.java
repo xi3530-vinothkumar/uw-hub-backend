@@ -77,10 +77,13 @@ public class ResultListener {
         orchestrationService.handleResult(msg);
 
         // --- Append event log (best-effort, swallows exceptions internally) ---
+        // RESULT_RECEIVED records the raw "a worker result arrived" fact; the
+        // per-task *_COMPLETED events are logged by the orchestration handlers.
+        // (A "<taskType>_COMPLETED" name here would duplicate those.)
         eventLogger.log(
                 msg.getSubmissionId(),
                 msg.getTaskId(),
-                msg.getTaskType() + "_COMPLETED",
+                EventLogger.RESULT_RECEIVED,
                 msg.getStatus(),
                 "SYSTEM",
                 Map.of(

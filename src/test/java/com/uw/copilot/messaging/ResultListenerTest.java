@@ -90,10 +90,12 @@ class ResultListenerTest {
 
         listener.handleResult(msg);
 
+        // Logged as RESULT_RECEIVED (not "<taskType>_COMPLETED") so it never duplicates
+        // the orchestration handlers' NARRATIVE_COMPLETED/EXTRACTION_COMPLETED events.
         verify(eventLogger).log(
                 eq(msg.getSubmissionId()),
                 eq(msg.getTaskId()),
-                eq("NARRATIVE_COMPLETED"),
+                eq("RESULT_RECEIVED"),
                 eq("SUCCESS"),
                 eq("SYSTEM"),
                 anyMap()

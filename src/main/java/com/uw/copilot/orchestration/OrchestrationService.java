@@ -62,4 +62,12 @@ public interface OrchestrationService {
      * task_results idempotency.
      */
     void republishPendingTask(Submission sub);
+
+    /**
+     * Variant with an explicit origin ("stepwise" for the API trigger endpoints,
+     * "watchdog" for the scheduler). The origin only affects audit semantics: a
+     * stepwise trigger on an EXTRACTED submission logs REVIEW_COMPLETED (a human
+     * reviewed the COPE profile), anything else logs REVIEW_SKIPPED.
+     */
+    void republishPendingTask(Submission sub, String origin);
 }

@@ -51,6 +51,11 @@ import static com.uw.copilot.common.EventLogger.*;
 @RequiredArgsConstructor
 public class OrchestrationServiceImpl implements OrchestrationService {
 
+    // --- Review-completion origins (drive the REVIEW_COMPLETED/REVIEW_SKIPPED audit) ---
+    static final String REVIEW_ORIGIN_EXPRESS  = "express_path";
+    static final String REVIEW_ORIGIN_STEPWISE = "stepwise";
+    static final String REVIEW_ORIGIN_WATCHDOG = "watchdog";
+
     // --- COPE field names (kept as constant so tests are explicit) ---
     private static final List<String> KNOWN_COPE_FIELDS = List.of(
             "construction_type", "year_built", "roof_age", "occupancy_type",
@@ -177,7 +182,7 @@ public class OrchestrationServiceImpl implements OrchestrationService {
         if (sub.isExpressPath()) {
             log.info("OrchestrationServiceImpl: express-path — auto-skipping review submissionId={}",
                     sub.getId());
-            skipReview(sub);
+            completeReview(sub, REVIEW_ORIGIN_EXPRESS);
         }
     }
 
@@ -414,25 +419,33 @@ public class OrchestrationServiceImpl implements OrchestrationService {
     @Transactional
     public void skipReview(UUID submissionId) {
         Submission sub = findOrThrow(submissionId);
-        skipReview(sub);
+        completeReview(sub, REVIEW_ORIGIN_EXPRESS);
     }
 
-    // Internal variant that reuses an already-loaded Submission
-    private void skipReview(Submission sub) {
+    // Internal variant that reuses an already-loaded Submission.
+    // Origin decides the audit event: a stepwise trigger means a human actually
+    // reviewed the COPE profile (REVIEW_COMPLETED); express/watchdog means the
+    // review step was skipped (REVIEW_SKIPPED, with the accurate reason).
+    private void completeReview(Submission sub, String origin) {
         if (sub.getStatus() != SubmissionStatus.EXTRACTED) {
-            log.debug("OrchestrationServiceImpl: skipReview ignored — status={} submissionId={}",
+            log.debug("OrchestrationServiceImpl: completeReview ignored — status={} submissionId={}",
                     sub.getStatus(), sub.getId());
             return;
         }
 
-        eventLogger.log(sub.getId(), null, REVIEW_SKIPPED, "SUCCESS", "SYSTEM",
-                Map.of("reason", "express_path"));
+        if (REVIEW_ORIGIN_STEPWISE.equals(origin)) {
+            eventLogger.log(sub.getId(), null, REVIEW_COMPLETED, "SUCCESS", "USER",
+                    Map.of("reason", "stepwise_api"));
+        } else {
+            eventLogger.log(sub.getId(), null, REVIEW_SKIPPED, "SUCCESS", "SYSTEM",
+                    Map.of("reason", origin));
+        }
 
         sub.setStatus(SubmissionStatus.REVIEWED);
         sub.setLastActivityAt(OffsetDateTime.now());
         submissionRepo.save(sub);
 
-        log.info("OrchestrationServiceImpl: REVIEWED (express) submissionId={}", sub.getId());
+        log.info("OrchestrationServiceImpl: REVIEWED ({}) submissionId={}", origin, sub.getId());
 
         // Trigger next step: vision or enrichment
         long pendingPhotos = photoRepo.countBySubmissionIdAndAnalysisStatus(
@@ -502,7 +515,16 @@ public class OrchestrationServiceImpl implements OrchestrationService {
         String occupancy = getCopeValue(sub.getId(), "occupancy_type");
 
         enrichmentService.enrich(sub.getId(), address, occupancy)
-                .thenRun(() -> {
+                .thenAccept(performed -> {
+                    if (!performed) {
+                        // Duplicate trigger (e.g. /enrich then /score while the first run
+                        // was in flight) — the winning run already chained scoring.
+                        log.info("OrchestrationServiceImpl: enrichment skipped (already done/in progress) submissionId={}",
+                                sub.getId());
+                        return;
+                    }
+                    eventLogger.log(sub.getId(), null, ENRICHMENT_COMPLETED, "SUCCESS", "SYSTEM",
+                            Map.of("address", address != null ? address : ""));
                     try {
                         runScoring(sub.getId());
                     } catch (Exception e) {
@@ -517,9 +539,6 @@ public class OrchestrationServiceImpl implements OrchestrationService {
                             "Enrichment failed: " + ex.getMessage());
                     return null;
                 });
-
-        eventLogger.log(sub.getId(), null, ENRICHMENT_COMPLETED, "SUCCESS", "SYSTEM",
-                Map.of("address", address != null ? address : ""));
     }
 
     // =========================================================================
@@ -563,12 +582,10 @@ public class OrchestrationServiceImpl implements OrchestrationService {
         try {
             result = rulesEngine.evaluate(profileMap, confidences, perils, photos);
         } catch (IllegalStateException e) {
-            // Missing TIV → FAILED_SCORING
+            // Missing TIV → FAILED_SCORING (markFailed logs the FAILED_SCORING event)
             log.error("OrchestrationServiceImpl: scoring prerequisite missing submissionId={}: {}",
                     submissionId, e.getMessage());
             markFailed(submissionId, SubmissionStatus.FAILED_SCORING, e.getMessage());
-            eventLogger.log(submissionId, null, FAILED_SCORING, "FAILURE", "RULES_ENGINE",
-                    Map.of("reason", e.getMessage()));
             return;
         }
 
@@ -653,9 +670,14 @@ public class OrchestrationServiceImpl implements OrchestrationService {
      */
     @Override
     public void republishPendingTask(Submission sub) {
+        republishPendingTask(sub, REVIEW_ORIGIN_WATCHDOG);
+    }
+
+    @Override
+    public void republishPendingTask(Submission sub, String origin) {
         SubmissionStatus status = sub.getStatus();
-        log.info("OrchestrationServiceImpl: watchdog republishing for submissionId={} status={}",
-                sub.getId(), status);
+        log.info("OrchestrationServiceImpl: republishing (origin={}) for submissionId={} status={}",
+                origin, sub.getId(), status);
 
         switch (status) {
             case DRAFT -> {
@@ -684,6 +706,12 @@ public class OrchestrationServiceImpl implements OrchestrationService {
                             EXTRACTION_PUBLISHED, "SUCCESS", "SYSTEM",
                             Map.of("reason", "watchdog_republish"));
                 }
+            }
+            case EXTRACTED -> {
+                // Called via POST /enrich from the stepwise UI after the human reviews COPE
+                // (origin=stepwise → REVIEW_COMPLETED), or by the watchdog for a stale
+                // submission (origin=watchdog → REVIEW_SKIPPED).
+                completeReview(sub, origin);
             }
             case REVIEWED -> {
                 // Stuck after review — kick off vision or enrichment

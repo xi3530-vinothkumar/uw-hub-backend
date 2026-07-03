@@ -660,6 +660,88 @@ class OrchestrationServiceImplTest {
         verifyNoInteractions(enrichmentService);
     }
 
+    @Test
+    void republishPendingTask_stepwiseOnExtracted_logsReviewCompletedNotSkipped() {
+        // Stepwise POST /enrich after a human reviewed COPE — must not claim "skipped"
+        Submission sub = submissionOf(SubmissionStatus.EXTRACTED);
+        when(photoRepo.countBySubmissionIdAndAnalysisStatus(sub.getId(), "PENDING"))
+                .thenReturn(0L);
+        when(copeProfileRepo.findBySubmissionIdAndFieldName(any(), any()))
+                .thenReturn(Optional.empty());
+        when(enrichmentService.enrich(any(), any(), any()))
+                .thenReturn(new CompletableFuture<>());
+
+        svc.republishPendingTask(sub, "stepwise");
+
+        assertThat(sub.getStatus()).isEqualTo(SubmissionStatus.REVIEWED);
+        verify(eventLogger).log(eq(sub.getId()), isNull(),
+                eq(EventLogger.REVIEW_COMPLETED), eq("SUCCESS"), eq("USER"), anyMap());
+        verify(eventLogger, never()).log(any(), any(), eq(EventLogger.REVIEW_SKIPPED),
+                any(), any(), any());
+    }
+
+    @Test
+    void republishPendingTask_watchdogOnExtracted_logsReviewSkippedWithWatchdogReason() {
+        Submission sub = submissionOf(SubmissionStatus.EXTRACTED);
+        when(photoRepo.countBySubmissionIdAndAnalysisStatus(sub.getId(), "PENDING"))
+                .thenReturn(0L);
+        when(copeProfileRepo.findBySubmissionIdAndFieldName(any(), any()))
+                .thenReturn(Optional.empty());
+        when(enrichmentService.enrich(any(), any(), any()))
+                .thenReturn(new CompletableFuture<>());
+
+        svc.republishPendingTask(sub);
+
+        verify(eventLogger).log(eq(sub.getId()), isNull(),
+                eq(EventLogger.REVIEW_SKIPPED), eq("SUCCESS"), eq("SYSTEM"),
+                argThat(m -> "watchdog".equals(m.get("reason"))));
+    }
+
+    // =========================================================================
+    // runEnrichment — duplicate trigger must not re-score
+    // =========================================================================
+
+    @Test
+    void runEnrichment_skippedRun_doesNotScoreOrLogEnrichmentCompleted() {
+        Submission sub = submissionOf(SubmissionStatus.REVIEWED);
+        when(copeProfileRepo.findBySubmissionIdAndFieldName(any(), any()))
+                .thenReturn(Optional.empty());
+        // Enrichment resolves false — a concurrent run already did the work
+        when(enrichmentService.enrich(any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(false));
+
+        svc.runEnrichment(sub);
+
+        verify(eventLogger, never()).log(any(), any(), eq(EventLogger.ENRICHMENT_COMPLETED),
+                any(), any(), any());
+        // Scoring must not run: no decision reads/writes
+        verifyNoInteractions(decisionRepo);
+    }
+
+    @Test
+    void runEnrichment_performedRun_logsEnrichmentCompletedOnce() {
+        Submission sub = submissionOf(SubmissionStatus.REVIEWED);
+        when(submissionRepo.findById(sub.getId())).thenReturn(Optional.of(sub));
+        when(copeProfileRepo.findBySubmissionIdAndFieldName(any(), any()))
+                .thenReturn(Optional.empty());
+        when(copeProfileRepo.findBySubmissionId(sub.getId())).thenReturn(List.of());
+        when(perilExposureRepo.findBySubmissionId(sub.getId())).thenReturn(List.of());
+        when(photoRepo.findBySubmissionId(sub.getId())).thenReturn(List.of());
+        when(decisionRepo.findBySubmissionIdOrderByVersionAsc(sub.getId())).thenReturn(List.of());
+        when(decisionRepo.findBySubmissionIdAndIsCurrentTrue(sub.getId()))
+                .thenReturn(Optional.empty());
+        when(decisionRepo.save(any(Decision.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(rulesEngine.evaluate(any(), any(), any(), any()))
+                .thenReturn(dummyScoringResult(20, "Accept"));
+        when(enrichmentService.enrich(any(), any(), any()))
+                .thenReturn(CompletableFuture.completedFuture(true));
+
+        svc.runEnrichment(sub);
+
+        verify(eventLogger, times(1)).log(eq(sub.getId()), isNull(),
+                eq(EventLogger.ENRICHMENT_COMPLETED), eq("SUCCESS"), eq("SYSTEM"), anyMap());
+    }
+
     // =========================================================================
     // runScoring — decision version management
     // =========================================================================

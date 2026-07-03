@@ -1,6 +1,7 @@
 package com.uw.copilot.enrichment;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -37,4 +38,13 @@ public interface PerilExposureRepository extends JpaRepository<PerilExposure, UU
      */
     @Query("SELECT p FROM PerilExposure p WHERE p.submission.id = :submissionId")
     List<PerilExposure> findBySubmissionId(@Param("submissionId") UUID submissionId);
+
+    /**
+     * Removes all exposure rows for a submission. Called at the start of every
+     * enrichment run so a legitimate re-run (watchdog republish after a crash)
+     * replaces the previous rows instead of duplicating them.
+     */
+    @Modifying
+    @Query("DELETE FROM PerilExposure p WHERE p.submission.id = :submissionId")
+    void deleteBySubmissionId(@Param("submissionId") UUID submissionId);
 }
