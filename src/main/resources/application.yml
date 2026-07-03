@@ -1,6 +1,10 @@
 spring:
   application:
     name: uw-copilot-orchestrator
+  servlet:
+    multipart:
+      max-file-size: 11MB       # per-file ceiling (10 MB limit + 1 MB headroom for boundary/encoding)
+      max-request-size: 95MB    # 8 photos × 11 MB + overhead
   datasource:
     # stringtype=unspecified lets the Postgres JDBC driver send String parameters
     # as an untyped literal, so a Java String bound to a jsonb column (event_logs.detail,
