@@ -1,0 +1,75 @@
+# Integration-test profile.
+# Backed by real Postgres + RabbitMQ containers started by IntegrationTestBase.
+# Datasource URL/username/password and rabbitmq host/port are injected at runtime
+# via @DynamicPropertySource; everything else is fixed here.
+spring:
+  datasource:
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+  flyway:
+    enabled: true
+  rabbitmq:
+    username: uw
+    password: uwpass
+    listener:
+      simple:
+        prefetch: 1
+
+uw:
+  ai-worker:
+    health-url: http://localhost:8001/health
+  enrichment:
+    nominatim-user-agent: "uw-copilot/integration"
+    timeout-ms: 5000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# Fast circuit-breaker settings so resilience tests open/close breakers quickly.
+resilience4j:
+  circuitbreaker:
+    instances:
+      nominatim:
+        slidingWindowSize: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 1s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+      fema:
+        slidingWindowSize: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 1s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+      usgs:
+        slidingWindowSize: 2
+        failureRateThreshold: 50
+        waitDurationInOpenState: 1s
+        permittedNumberOfCallsInHalfOpenState: 1
+        registerHealthIndicator: true
+  timelimiter:
+    instances:
+      nominatim:
+        timeoutDuration: 5s
+      fema:
+        timeoutDuration: 5s
+      usgs:
+        timeoutDuration: 5s
+  ratelimiter:
+    instances:
+      nominatim:
+        limitForPeriod: 1
+        limitRefreshPeriod: 1s
+        timeoutDuration: 2s
