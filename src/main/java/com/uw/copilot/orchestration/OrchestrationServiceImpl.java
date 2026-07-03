@@ -479,7 +479,7 @@ public class OrchestrationServiceImpl implements OrchestrationService {
                     .submissionId(sub.getId())
                     .taskType("VISION")
                     .payload(Map.of(
-                            "imageBase64", photo.getImageRef(),
+                            "imageBase64", stripDataUriPrefix(photo.getImageRef()),
                             "photoId", photo.getId().toString()))
                     .retryCount(0)
                     .build();
@@ -498,6 +498,21 @@ public class OrchestrationServiceImpl implements OrchestrationService {
             log.info("OrchestrationServiceImpl: published {} vision task(s) submissionId={}",
                     published, sub.getId());
         }
+    }
+
+    /**
+     * Photos are stored as data URIs ({@code data:image/png;base64,<payload>}) for the
+     * frontend, but the VISION task contract is raw base64 — Ollama rejects the
+     * {@code data:} prefix ("illegal base64 data at input byte 4").
+     */
+    private static String stripDataUriPrefix(String imageRef) {
+        if (imageRef != null && imageRef.startsWith("data:")) {
+            int comma = imageRef.indexOf(',');
+            if (comma >= 0) {
+                return imageRef.substring(comma + 1);
+            }
+        }
+        return imageRef;
     }
 
     // =========================================================================
