@@ -82,7 +82,7 @@ public class ExportService {
                     row.put("value",            cp.getValue());
                     row.put("confidence",       cp.getConfidence());
                     row.put("sourceSnippet",    cp.getSourceSnippet());
-                    row.put("overriddenByUser", cp.isOverriddenByUser());
+                    row.put("overridden", cp.isOverriddenByUser());
                     row.put("updatedAt",        cp.getUpdatedAt());
                     return row;
                 })

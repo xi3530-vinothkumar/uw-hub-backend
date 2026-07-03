@@ -169,7 +169,7 @@ class ExportServiceTest {
         assertThat(copeRows).hasSize(1);
         assertThat(copeRows.get(0)).containsEntry("fieldName", "construction_type");
         assertThat(copeRows.get(0)).containsEntry("value", "masonry");
-        assertThat(copeRows.get(0)).containsEntry("overriddenByUser", true);
+        assertThat(copeRows.get(0)).containsEntry("overridden", true);
     }
 
     @Test
