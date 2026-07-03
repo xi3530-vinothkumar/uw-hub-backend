@@ -25,7 +25,9 @@ public record SubmissionResponse(
         OffsetDateTime updatedAt,
         List<CopeProfileDTO> copeProfile,
         DecisionDTO currentDecision,
-        List<EventLogDTO> events
+        List<EventLogDTO> events,
+        List<PerilExposureDTO> perilExposures,
+        List<PhotoResultDTO> photoResults
 ) {
     /**
      * Builds from a plain Submission entity with no enriched data.
@@ -43,12 +45,14 @@ public record SubmissionResponse(
                 sub.getUpdatedAt(),
                 null,
                 null,
+                null,
+                null,
                 null
         );
     }
 
     /**
-     * Builds with full enriched data for the poll endpoint.
+     * Builds with full enriched data for the poll endpoint (no peril/photo enrichment).
      */
     public static SubmissionResponse from(
             Submission sub,
@@ -67,7 +71,38 @@ public record SubmissionResponse(
                 sub.getUpdatedAt(),
                 copeProfile,
                 currentDecision,
-                events
+                events,
+                null,
+                null
+        );
+    }
+
+    /**
+     * Builds with full enriched data including peril exposures and photo results.
+     * Used by GET /submissions/{id} to return the complete dossier.
+     */
+    public static SubmissionResponse withEnrichment(
+            Submission sub,
+            List<CopeProfileDTO> copeProfile,
+            DecisionDTO currentDecision,
+            List<EventLogDTO> events,
+            List<PerilExposureDTO> perilExposures,
+            List<PhotoResultDTO> photoResults
+    ) {
+        return new SubmissionResponse(
+                sub.getId(),
+                sub.getRawText(),
+                sub.getStatus(),
+                sub.getFailureReason(),
+                sub.getLastActivityAt(),
+                sub.isExpressPath(),
+                sub.getCreatedAt(),
+                sub.getUpdatedAt(),
+                copeProfile,
+                currentDecision,
+                events,
+                perilExposures,
+                photoResults
         );
     }
 }

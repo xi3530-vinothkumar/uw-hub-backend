@@ -86,4 +86,10 @@ public interface SubmissionService {
      * @throws SubmissionNotFoundException if no submission with that id exists
      */
     List<EventLog> getEvents(UUID submissionId);
+
+    /**
+     * Returns a lightweight list of all submissions ordered by created_at desc,
+     * each with its current decision summary (if any).
+     */
+    List<com.uw.copilot.api.dto.SubmissionSummaryDTO> listAll();
 }

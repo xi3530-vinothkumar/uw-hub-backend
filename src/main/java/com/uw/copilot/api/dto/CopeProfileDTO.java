@@ -1,5 +1,6 @@
 package com.uw.copilot.api.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.uw.copilot.submission.CopeProfile;
 
 import java.math.BigDecimal;
@@ -8,6 +9,9 @@ import java.util.UUID;
 
 /**
  * Read-only projection of a cope_profiles row, safe to serialize to JSON.
+ *
+ * The {@code overriddenByUser} field is serialized as {@code overridden} for
+ * compatibility with the React frontend's {@code CopeFact} interface.
  */
 public record CopeProfileDTO(
         UUID id,
@@ -15,6 +19,7 @@ public record CopeProfileDTO(
         String value,
         BigDecimal confidence,
         String sourceSnippet,
+        @JsonProperty("overridden")
         boolean overriddenByUser,
         OffsetDateTime updatedAt
 ) {
