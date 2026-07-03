@@ -7,8 +7,10 @@ import org.springframework.stereotype.Component;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Deterministic rules engine (E1 + E2).
@@ -143,6 +145,24 @@ public class RulesEngine {
                             "Secondary peril: " + secondary.getPeril() + " (score=" + secondary.getScore() + ")"
                                     + " × " + ScoringConstants.SECONDARY_PERIL_WEIGHT));
                 }
+            }
+        }
+
+        // ── (g.2) Peril-data-unavailable flags ────────────────────────────────
+        // One PERIL_DATA_UNAVAILABLE warning per *distinct* peril whose source is
+        // "unavailable" (case-insensitive, null-safe). FLAG ONLY — score/band unchanged.
+        if (!sortedPerils.isEmpty()) {
+            Set<String> unavailablePerils = new LinkedHashSet<>();
+            for (PerilExposure p : sortedPerils) {
+                if ("unavailable".equalsIgnoreCase(p.getSource())) {
+                    unavailablePerils.add(p.getPeril());
+                }
+            }
+            for (String unavailablePeril : unavailablePerils) {
+                flags.add(new ExposureFlag(
+                        "PERIL_DATA_UNAVAILABLE",
+                        "warning",
+                        "Peril data unavailable for: " + unavailablePeril));
             }
         }
 

@@ -528,15 +528,181 @@ class RulesEngineTest {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // PERIL_DATA_UNAVAILABLE flag tests
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** (a) One unavailable peril → exactly one PERIL_DATA_UNAVAILABLE warning flag naming it. */
+    @Test
+    @DisplayName("Flag: one unavailable peril → exactly one PERIL_DATA_UNAVAILABLE warning")
+    void oneUnavailablePerilEmitsOneFlag() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Fire Resistive",
+                "year_built", "2015",
+                "roof_age", "3",
+                "occupancy_type", "Office",
+                "sprinklers", "Full NFPA-13",
+                "alarm_type", "Central Station",
+                "total_insured_value", "500000"
+        );
+        List<PerilExposure> perils = List.of(peril("flood", 30, "low", "unavailable"));
+
+        ScoringResult result = engine.evaluate(profile, Map.of(), perils, null);
+
+        List<ExposureFlag> unavailableFlags = result.exposureFlags().stream()
+                .filter(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))
+                .toList();
+        assertThat(unavailableFlags).hasSize(1);
+        assertThat(unavailableFlags.get(0).severity()).isEqualTo("warning");
+        assertThat(unavailableFlags.get(0).message()).containsIgnoringCase("flood");
+    }
+
+    /** (b) Two different unavailable perils → two distinct PERIL_DATA_UNAVAILABLE flags. */
+    @Test
+    @DisplayName("Flag: two different unavailable perils → two PERIL_DATA_UNAVAILABLE flags")
+    void twoDifferentUnavailablePerilsEmitTwoFlags() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Fire Resistive",
+                "year_built", "2015",
+                "roof_age", "3",
+                "occupancy_type", "Office",
+                "sprinklers", "Full NFPA-13",
+                "alarm_type", "Central Station",
+                "total_insured_value", "500000"
+        );
+        List<PerilExposure> perils = List.of(
+                peril("flood",     30, "low",      "unavailable"),
+                peril("hurricane", 25, "low",      "unavailable")
+        );
+
+        ScoringResult result = engine.evaluate(profile, Map.of(), perils, null);
+
+        List<ExposureFlag> unavailableFlags = result.exposureFlags().stream()
+                .filter(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))
+                .toList();
+        assertThat(unavailableFlags).hasSize(2);
+        List<String> messages = unavailableFlags.stream().map(ExposureFlag::message).toList();
+        assertThat(messages).anyMatch(m -> m.contains("flood"));
+        assertThat(messages).anyMatch(m -> m.contains("hurricane"));
+    }
+
+    /** (c) Duplicate unavailable rows for the same peril → exactly one flag (deduped by peril). */
+    @Test
+    @DisplayName("Flag: duplicate unavailable rows for same peril → one flag (deduped)")
+    void duplicateUnavailableSamePerilDeduped() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Fire Resistive",
+                "year_built", "2015",
+                "roof_age", "3",
+                "occupancy_type", "Office",
+                "sprinklers", "Full NFPA-13",
+                "alarm_type", "Central Station",
+                "total_insured_value", "500000"
+        );
+        // Two PerilExposure rows for "flood" both with source=unavailable
+        List<PerilExposure> perils = List.of(
+                peril("flood", 30, "low",  "unavailable"),
+                peril("flood", 35, "low",  "unavailable")
+        );
+
+        ScoringResult result = engine.evaluate(profile, Map.of(), perils, null);
+
+        long flagCount = result.exposureFlags().stream()
+                .filter(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))
+                .count();
+        assertThat(flagCount).isEqualTo(1);
+    }
+
+    /** (d) No unavailable perils → no PERIL_DATA_UNAVAILABLE flag. */
+    @Test
+    @DisplayName("Flag: no unavailable perils → no PERIL_DATA_UNAVAILABLE flag")
+    void noUnavailablePerilsNoFlag() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Fire Resistive",
+                "year_built", "2015",
+                "roof_age", "3",
+                "occupancy_type", "Office",
+                "sprinklers", "Full NFPA-13",
+                "alarm_type", "Central Station",
+                "total_insured_value", "500000"
+        );
+        List<PerilExposure> perils = List.of(peril("flood", 30, "low", "mocked"));
+
+        ScoringResult result = engine.evaluate(profile, Map.of(), perils, null);
+
+        long flagCount = result.exposureFlags().stream()
+                .filter(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))
+                .count();
+        assertThat(flagCount).isZero();
+    }
+
+    /** (e) Score is identical with/without unavailable-source marking (determinism preserved). */
+    @Test
+    @DisplayName("Flag: unavailable source does not change score or band (flag only)")
+    void unavailableSourceDoesNotChangeScore() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Joisted Masonry",
+                "year_built", "2000",
+                "roof_age", "10",
+                "occupancy_type", "Warehouse",
+                "sprinklers", "Partial",
+                "alarm_type", "Central",
+                "total_insured_value", "500000"
+        );
+        List<PerilExposure> perilsMocked      = List.of(peril("flood", 50, "moderate", "mocked"));
+        List<PerilExposure> perilsUnavailable = List.of(peril("flood", 50, "moderate", "unavailable"));
+
+        ScoringResult withMocked      = engine.evaluate(profile, Map.of(), perilsMocked,      null);
+        ScoringResult withUnavailable = engine.evaluate(profile, Map.of(), perilsUnavailable, null);
+
+        assertThat(withMocked.score()).isEqualTo(withUnavailable.score());
+        assertThat(withMocked.recommendation()).isEqualTo(withUnavailable.recommendation());
+        // Only difference: the unavailable run has the extra flag
+        assertThat(withUnavailable.exposureFlags().stream()
+                .anyMatch(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))).isTrue();
+        assertThat(withMocked.exposureFlags().stream()
+                .anyMatch(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))).isFalse();
+    }
+
+    /** (f) Confirm 3 worked examples still pass untouched (re-verified inline). */
+    @Test
+    @DisplayName("Flag: worked example 1 (Accept) — no PERIL_DATA_UNAVAILABLE flag added")
+    void workedExample1NoUnavailableFlag() {
+        Map<String, String> profile = Map.of(
+                "construction_type", "Fire Resistive",
+                "year_built", "2016",
+                "roof_age", "2",
+                "occupancy_type", "Office",
+                "sprinklers", "Full NFPA-13",
+                "alarm_type", "Central Station",
+                "total_insured_value", "1000000"
+        );
+        // source="mocked" → no flag; same as acceptCleanOffice
+        List<PerilExposure> perils = List.of(peril("flood", 30, "low", "mocked"));
+        List<Photo> photos = List.of(photo(15));
+
+        ScoringResult result = engine.evaluate(profile, Map.of(), perils, photos);
+
+        assertThat(result.score()).isEqualTo(15);
+        assertThat(result.recommendation()).isEqualTo("Accept");
+        assertThat(result.exposureFlags().stream()
+                .anyMatch(f -> "PERIL_DATA_UNAVAILABLE".equals(f.code()))).isFalse();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // Helpers
     // ─────────────────────────────────────────────────────────────────────────
 
     private static PerilExposure peril(String name, int score, String severity) {
+        return peril(name, score, severity, "mocked");
+    }
+
+    /** Overload for tests that need to control the data source. */
+    private static PerilExposure peril(String name, int score, String severity, String source) {
         return PerilExposure.builder()
                 .peril(name)
                 .score(score)
                 .severity(severity)
-                .source("mocked")
+                .source(source)
                 .build();
     }
 
